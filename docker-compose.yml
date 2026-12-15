@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:17
+    container_name: database
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: khan
+      POSTGRES_PASSWORD: banana12345
+      POSTGRES_DB: database
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
