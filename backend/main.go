@@ -30,7 +30,10 @@ func main() {
 
     r := chi.NewRouter()
 
+    // Registering routes
     r.Get("/topics", handlers.GetTopicsHandler(db))
+    r.Post("/topics", handlers.CreateTopicHandler(db))
+    r.Get("/topics/{id}", handlers.GetTopicHandler(db))
 
     log.Println("Server running on port 8080")
     err = http.ListenAndServe(":8080", r)
