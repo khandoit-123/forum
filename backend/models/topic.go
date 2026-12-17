@@ -1,6 +1,9 @@
 package models
 
+import "gorm.io/gorm"
+
 type Topic struct {
-    ID uint `gorm:"not null"`
+    gorm.Model
+
     Topic string `gorm:"not null;unique"`
 }

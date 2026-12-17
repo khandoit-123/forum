@@ -15,7 +15,6 @@ import (
 
 func GetTopicsHandler(db *gorm.DB) http.HandlerFunc {
     return func(w http.ResponseWriter, r *http.Request) {
-
         topics, err := generated.Query[models.Topic](db).GetAll(r.Context())
 
         if err != nil {
@@ -46,8 +45,7 @@ func CreateTopicHandler(db *gorm.DB) http.HandlerFunc {
             return
         }
 
-        w.Header().Set("Content-Type", "application/json")
-        json.NewEncoder(w).Encode(topic)
+        w.WriteHeader(http.StatusNoContent)
     }
 }
 
@@ -75,5 +73,65 @@ func GetTopicHandler(db *gorm.DB) http.HandlerFunc {
 
         w.Header().Set("Content-Type", "application/json")
         json.NewEncoder(w).Encode(topic)
+    }
+}
+
+func UpdateTopicHandler(db *gorm.DB) http.HandlerFunc {
+    return func(w http.ResponseWriter, r *http.Request) {
+        idParam := chi.URLParam(r, "id")
+        id, err := strconv.Atoi(idParam)
+
+        if err != nil {
+            http.Error(w, "Invalid topic ID", http.StatusBadRequest)
+            return
+        }
+
+        var topic models.Topic
+        err = json.NewDecoder(r.Body).Decode(&topic)
+
+        if err != nil {
+            http.Error(w, "Invalid request body", http.StatusBadRequest)
+            return
+        }
+
+        rows, err := gorm.G[models.Topic](db).Where("id = ?", id).Update(r.Context(), "topic", topic.Topic)
+
+        if err != nil {
+            http.Error(w, "Failed to update topic", http.StatusInternalServerError)
+            return
+        }
+
+        if rows == 0 {
+            http.Error(w, "Topic not found", http.StatusNotFound)
+            return
+        }
+
+        w.WriteHeader(http.StatusNoContent)
+    }
+}
+
+func DeleteTopicHandler(db *gorm.DB) http.HandlerFunc {
+    return func(w http.ResponseWriter, r *http.Request) {
+        idParam := chi.URLParam(r, "id")
+        id, err := strconv.Atoi(idParam)
+
+        if err != nil {
+            http.Error(w, "Invalid topic ID", http.StatusBadRequest)
+            return
+        }
+
+        rows, err := gorm.G[models.Topic](db).Where("id = ?", id).Delete(r.Context())
+
+        if err != nil {
+            http.Error(w, "Failed to delete topic", http.StatusInternalServerError)
+            return
+        }
+
+        if rows == 0 {
+            http.Error(w, "Topic not found", http.StatusNotFound)
+            return
+        }
+
+        w.WriteHeader(http.StatusNoContent)
     }
 }

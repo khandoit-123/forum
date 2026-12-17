@@ -22,6 +22,8 @@ func main() {
         &models.Topic{},
         &models.Post{},
         &models.Comment{},
+        &models.PostReaction{},
+        &models.CommentReaction{},
     )
 
     if err != nil {
@@ -31,9 +33,35 @@ func main() {
     r := chi.NewRouter()
 
     // Registering routes
-    r.Get("/topics", handlers.GetTopicsHandler(db))
-    r.Post("/topics", handlers.CreateTopicHandler(db))
-    r.Get("/topics/{id}", handlers.GetTopicHandler(db))
+    r.Route("/topics", func(r chi.Router) {
+        r.Get("/", handlers.GetTopicsHandler(db))
+        r.Post("/", handlers.CreateTopicHandler(db))
+        r.Get("/{id}", handlers.GetTopicHandler(db))
+        r.Put("/{id}", handlers.UpdateTopicHandler(db))
+        r.Delete("/{id}", handlers.DeleteTopicHandler(db))
+    })
+
+    r.Route("/posts", func(r chi.Router) {
+        r.Get("/", handlers.GetPostsHandler(db))
+        r.Post("/", handlers.CreatePostHandler(db))
+        r.Get("/{id}", handlers.GetPostHandler(db))
+        r.Put("/{id}", handlers.UpdatePostHandler(db))
+        r.Delete("/{id}", handlers.DeletePostHandler(db))
+    })
+
+    r.Route("/comments", func(r chi.Router) {
+        r.Get("/", handlers.GetCommentsHandler(db))
+        r.Post("/", handlers.CreateCommentHandler(db))
+        r.Put("/{id}", handlers.UpdateCommentHandler(db))
+        r.Delete("/{id}", handlers.DeleteCommentHandler(db))
+    })
+
+    r.Route("/posts/{id}/reactions", func(r chi.Router) {
+        r.Get("/", handlers.GetPostReactionsHandler(db))
+        r.Post("/", handlers.CreatePostReactionHandler(db))
+        r.Put("/", handlers.UpdatePostReactionHandler(db))
+        r.Delete("/", handlers.DeletePostReactionHandler(db))
+    })
 
     log.Println("Server running on port 8080")
     err = http.ListenAndServe(":8080", r)
