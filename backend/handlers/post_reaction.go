@@ -2,134 +2,236 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
-    "strconv"
-    "errors"
+	"strconv"
 
-	"backend/generated"
 	"backend/models"
 
 	"github.com/go-chi/chi/v5"
 	"gorm.io/gorm"
 )
 
+func GetPostReactions(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[[]models.PostReaction] {
+	idParam := chi.URLParam(r, "id")
+	id, err := strconv.Atoi(idParam)
+
+	if err != nil {
+		return HandlerResponse[[]models.PostReaction]{
+			Error:  "Failed to convert post ID",
+			Status: http.StatusBadRequest,
+		}
+	}
+
+	_, err = gorm.G[models.Post](db).Where("id = ?", id).First(r.Context())
+
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return HandlerResponse[[]models.PostReaction]{
+			Error:  "Failed to find post",
+			Status: http.StatusNotFound,
+		}
+	}
+
+	if err != nil {
+		return HandlerResponse[[]models.PostReaction]{
+			Error:  "Failed to retrieve post",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	reactions, err := gorm.G[models.PostReaction](db).Where("post_id = ?", id).Find(r.Context())
+
+	if err != nil {
+		return HandlerResponse[[]models.PostReaction]{
+			Error:  "Failed to get post reactions",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	return HandlerResponse[[]models.PostReaction]{
+		Data:   &reactions,
+		Status: http.StatusOK,
+	}
+}
+
 func GetPostReactionsHandler(db *gorm.DB) http.HandlerFunc {
-    return func(w http.ResponseWriter, r *http.Request) {
-        idParam := chi.URLParam(r, "id")
-        id, err := strconv.Atoi(idParam)
+	return basehandler(db, GetPostReactions)
+}
 
-        if err != nil {
-            http.Error(w, "Invalid post ID", http.StatusBadRequest)
-            return
-        }
+func CreatePostReaction(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.PostReaction] {
+	idParam := chi.URLParam(r, "id")
+	id, err := strconv.Atoi(idParam)
 
-        reactions, err := gorm.G[models.PostReaction](db).Where("post_id = ?", id).Find(r.Context())
+	if err != nil {
+		return HandlerResponse[models.PostReaction]{
+			Error:  "Failed to convert Post ID",
+			Status: http.StatusBadRequest,
+		}
+	}
 
-        if err != nil {
-            http.Error(w, "Failed to retrieve reactions", http.StatusInternalServerError)
-            return
-        }
+	_, err = gorm.G[models.Post](db).Where("id = ?", id).First(r.Context())
 
-        w.Header().Set("Content-Type", "application/json")
-        json.NewEncoder(w).Encode(reactions)
-    }
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return HandlerResponse[models.PostReaction]{
+			Error:  "Failed to find post",
+			Status: http.StatusNotFound,
+		}
+	}
+
+	if err != nil {
+		return HandlerResponse[models.PostReaction]{
+			Error:  "Failed to retrieve post",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	var postreaction models.PostReaction
+	err = json.NewDecoder(r.Body).Decode(&postreaction)
+	postreaction.PostID = uint(id)
+	userID, ok := r.Context().Value(UserID).(uint)
+	postreaction.UserID = userID
+	if !ok {
+		return HandlerResponse[models.PostReaction]{
+			Error:  "Failed to get UserID",
+			Status: http.StatusBadRequest,
+		}
+	}
+
+	if err != nil {
+		return HandlerResponse[models.PostReaction]{
+			Error:  "Failed to decode request",
+			Status: http.StatusBadRequest,
+		}
+	}
+
+	if postreaction.Reaction != "like" && postreaction.Reaction != "dislike" {
+		return HandlerResponse[models.PostReaction]{
+			Error:  "Invalid input",
+			Status: http.StatusBadRequest,
+		}
+	}
+
+	err = gorm.G[models.PostReaction](db).Create(r.Context(), &postreaction)
+
+	if err != nil {
+		return HandlerResponse[models.PostReaction]{
+			Error:  "Failed to create post reaction",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	return HandlerResponse[models.PostReaction]{
+		Status: http.StatusOK,
+	}
 }
 
 func CreatePostReactionHandler(db *gorm.DB) http.HandlerFunc {
-    return func(w http.ResponseWriter, r *http.Request) {
-        idParam := chi.URLParam(r, "id")
-        id, err := strconv.Atoi(idParam)
+	return basehandler(db, CreatePostReaction)
+}
 
-        if err != nil {
-            http.Error(w, "Invalid post ID", http.StatusBadRequest)
-            return
-        }
+func UpdatePostReaction(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.PostReaction] {
+	idParam := chi.URLParam(r, "id")
+	id, err := strconv.Atoi(idParam)
 
-        var postreaction models.PostReaction
-        err = json.NewDecoder(r.Body).Decode(&postreaction)
+	if err != nil {
+		return HandlerResponse[models.PostReaction]{
+			Error:  "Failed to convert post ID",
+			Status: http.StatusBadRequest,
+		}
+	}
 
-        if err != nil {
-            http.Error(w, "Invalid request body", http.StatusBadRequest)
-            return
-        }
+	var postreaction models.PostReaction
+	err = json.NewDecoder(r.Body).Decode(&postreaction)
 
-        if postreaction.Reaction != "like" && postreaction.Reaction != "dislike" {
-            http.Error(w, "Invalid reaction", http.StatusBadRequest)
-            return
-        }
+	if err != nil {
+		return HandlerResponse[models.PostReaction]{
+			Error:  "Failed to decode request",
+			Status: http.StatusBadRequest,
+		}
+	}
 
-        err = gorm.G[models.PostReaction](db).Create(r.Context(), &postreaction)
+	if postreaction.Reaction != "like" && postreaction.Reaction != "dislike" {
+		return HandlerResponse[models.PostReaction]{
+			Error:  "Invalid input",
+			Status: http.StatusBadRequest,
+		}
+	}
 
-        if err != nil {
-            http.Error(w, "Failed to create post reaction", http.StatusInternalServerError)
-            return
-        }
+	userID, ok := r.Context().Value(UserID).(uint)
 
-        w.WriteHeader(http.StatusNoContent)
-    }
+	if !ok {
+		return HandlerResponse[models.PostReaction]{
+			Error:  "Failed to get UserID",
+			Status: http.StatusBadRequest,
+		}
+	}
+
+	rows, err := gorm.G[models.PostReaction](db).Where("id = ? AND user_id = ?", id, userID).Select("Reaction").Updates(r.Context(), postreaction)
+
+	if err != nil {
+		return HandlerResponse[models.PostReaction]{
+			Error:  "Failed to update post reaction",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	if rows == 0 {
+		return HandlerResponse[models.PostReaction]{
+			Error:  "Failed to find post reaction",
+			Status: http.StatusNotFound,
+		}
+	}
+
+	return HandlerResponse[models.PostReaction]{
+		Status: http.StatusOK,
+	}
 }
 
 func UpdatePostReactionHandler(db *gorm.DB) http.HandlerFunc {
-    return func(w http.ResponseWriter, r *http.Request) {
-        idParam := chi.URLParam(r, "id")
-        id, err := strconv.Atoi(idParam)
+	return basehandler(db, UpdatePostReaction)
+}
 
-        if err != nil {
-            http.Error(w, "Invalid post ID", http.StatusBadRequest)
-            return
-        }
+func DeletePostReaction(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.PostReaction] {
+	idParam := chi.URLParam(r, "id")
+	id, err := strconv.Atoi(idParam)
 
-        var postreaction models.PostReaction
-        err = json.NewDecoder(r.Body).Decode(&postreaction)
+	if err != nil {
+		return HandlerResponse[models.PostReaction]{
+			Error:  "Failed to convert postReaction ID",
+			Status: http.StatusBadRequest,
+		}
+	}
 
-        if err != nil {
-            http.Error(w, "Invalid request body", http.StatusBadRequest)
-            return
-        }
+	userID, ok := r.Context().Value(UserID).(uint)
 
-        if postreaction.Reaction != "like" && postreaction.Reaction != "dislike" {
-            http.Error(w, "Invalid reaction", http.StatusBadRequest)
-            return
-        }
+	if !ok {
+		return HandlerResponse[models.PostReaction]{
+			Error:  "Failed to get UserID",
+			Status: http.StatusBadRequest,
+		}
+	}
 
-        rows, err := gorm.G[models.PostReaction](db).Where("post_id = ?", id).Select("Reaction").Updates(r.Context(), postreaction)
+	rows, err := gorm.G[models.PostReaction](db).Where("id = ? AND user_id = ?", id, userID).Delete(r.Context())
 
-        if err != nil {
-            http.Error(w, "Failed to update post reaction", http.StatusInternalServerError)
-            return
-        }
+	if err != nil {
+		return HandlerResponse[models.PostReaction]{
+			Error:  "Failed to delete post reaction",
+			Status: http.StatusInternalServerError,
+		}
+	}
 
-        if rows == 0 {
-            http.Error(w, "Post reaction not found", http.StatusNotFound)
-            return
-        }
+	if rows == 0 {
+		return HandlerResponse[models.PostReaction]{
+			Error:  "Failed to find post reaction",
+			Status: http.StatusNotFound,
+		}
+	}
 
-        w.WriteHeader(http.StatusNoContent)
-    }
+	return HandlerResponse[models.PostReaction]{
+		Status: http.StatusOK,
+	}
 }
 
 func DeletePostReactionHandler(db *gorm.DB) http.HandlerFunc {
-    return func(w http.ResponseWriter, r *http.Request) {
-        idParam := chi.URLParam(r, "id")
-        id, err := strconv.Atoi(idParam)
-
-        if err != nil {
-            http.Error(w, "Invalid post ID", http.StatusBadRequest)
-            return
-        }
-
-        rows, err := gorm.G[models.PostReaction](db).Where("post_id = ?", id).Delete(r.Context())
-
-        if err != nil {
-            http.Error(w, "Failed to delete post reaction", http.StatusInternalServerError)
-            return
-        }
-
-        if rows == 0 {
-            http.Error(w, "Post reaction not found", http.StatusNotFound)
-            return
-        }
-
-        w.WriteHeader(http.StatusNoContent)
-    }
+	return basehandler(db, DeletePostReaction)
 }

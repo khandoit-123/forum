@@ -2,136 +2,266 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
-    "strconv"
-    "errors"
+	"strconv"
 
-	"backend/generated"
 	"backend/models"
-
 	"github.com/go-chi/chi/v5"
 	"gorm.io/gorm"
 )
 
+func GetPosts(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[[]models.Post] {
+	idParam := chi.URLParam(r, "id")
+	id, err := strconv.Atoi(idParam)
+
+	if err != nil {
+		return HandlerResponse[[]models.Post]{
+			Error:  "Failed to convert topic ID",
+			Status: http.StatusBadRequest,
+		}
+	}
+
+	_, err = gorm.G[models.Topic](db).Where("id = ?", id).First(r.Context())
+
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return HandlerResponse[[]models.Post]{
+			Error:  "Failed to find topic",
+			Status: http.StatusNotFound,
+		}
+	}
+
+	if err != nil {
+		return HandlerResponse[[]models.Post]{
+			Error:  "Failed to retrieve topic",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	posts, err := gorm.G[models.Post](db).Where("topic_id = ?", id).Find(r.Context())
+
+	if err != nil {
+		return HandlerResponse[[]models.Post]{
+			Error:  "Failed to retrieve posts",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	return HandlerResponse[[]models.Post]{
+		Data:   &posts,
+		Status: http.StatusOK,
+	}
+}
+
 func GetPostsHandler(db *gorm.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		posts, err := generated.Query[models.Post](db).GetAll(r.Context())
+	return basehandler(db, GetPosts)
+}
 
-        if err != nil {
-            http.Error(w, "Failed to retrieve posts", http.StatusInternalServerError)
-            return
-        }
+func CreatePost(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Post] {
+	idParam := chi.URLParam(r, "id")
+	id, err := strconv.Atoi(idParam)
 
-		w.Header().Set("Content-Type", "application/json")
-        json.NewEncoder(w).Encode(posts)
+	if err != nil {
+		return HandlerResponse[models.Post]{
+			Error:  "Failed to convert topicID",
+			Status: http.StatusBadRequest,
+		}
+	}
+
+	var post models.Post
+	err = json.NewDecoder(r.Body).Decode(&post)
+
+	if err != nil {
+		return HandlerResponse[models.Post]{
+			Error:  "Failed to decode",
+			Status: http.StatusBadRequest,
+		}
+	}
+
+	userID, ok := r.Context().Value(UserID).(uint)
+
+	if !ok {
+		return HandlerResponse[models.Post]{
+			Error:  "Failed to retrieve user ID",
+			Status: http.StatusUnauthorized,
+		}
+	}
+
+	post.TopicID = uint(id)
+	post.UserID = userID
+
+	_, err = gorm.G[models.Topic](db).Where("id = ?", id).First(r.Context())
+
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return HandlerResponse[models.Post]{
+			Error:  "Failed to find topic",
+			Status: http.StatusNotFound,
+		}
+	}
+
+	if err != nil {
+		return HandlerResponse[models.Post]{
+			Error:  "Failed to retrieve topic",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	err = gorm.G[models.Post](db).Create(r.Context(), &post)
+
+	if err != nil {
+		return HandlerResponse[models.Post]{
+			Error:  "Failed to create post",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	return HandlerResponse[models.Post]{
+		Status: http.StatusOK,
 	}
 }
 
 func CreatePostHandler(db *gorm.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-        var post models.Post
+	return basehandler(db, CreatePost)
+}
 
-        err := json.NewDecoder(r.Body).Decode(&post)
+func GetPost(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Post] {
+	idParam := chi.URLParam(r, "id")
+	id, err := strconv.Atoi(idParam)
 
-        if err != nil {
-            http.Error(w, "Invalid request body", http.StatusBadRequest)
-            return
-        }
+	if err != nil {
+		return HandlerResponse[models.Post]{
+			Error:  "Failed to convert post ID",
+			Status: http.StatusBadRequest,
+		}
+	}
 
-		err = gorm.G[models.Post](db).Create(r.Context(), &post)
+	post, err := gorm.G[models.Post](db).Where("id = ?", id).First(r.Context())
 
-        if err != nil {
-            http.Error(w, "Failed to create post", http.StatusInternalServerError)
-            return
-        }
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return HandlerResponse[models.Post]{
+			Error:  "Failed to find post",
+			Status: http.StatusNotFound,
+		}
+	}
 
-        w.WriteHeader(http.StatusNoContent)
+	if err != nil {
+		return HandlerResponse[models.Post]{
+			Error:  "Failed to retrieve post",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	return HandlerResponse[models.Post]{
+		Data:   &post,
+		Status: http.StatusOK,
 	}
 }
 
 func GetPostHandler(db *gorm.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-        idParam := chi.URLParam(r, "id")
-        id, err := strconv.Atoi(idParam)
+	return basehandler(db, GetPost)
+}
 
-        if err != nil {
-            http.Error(w, "Invalid post ID", http.StatusBadRequest)
-            return
-        }
+func UpdatePost(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Post] {
+	idParam := chi.URLParam(r, "id")
+	id, err := strconv.Atoi(idParam)
 
-		post, err := gorm.G[models.Post](db).Where("id = ?", id).First(r.Context())
+	if err != nil {
+		return HandlerResponse[models.Post]{
+			Error:  "Failed to convert post ID",
+			Status: http.StatusBadRequest,
+		}
+	}
 
-        if errors.Is(err, gorm.ErrRecordNotFound) {
-            http.Error(w, "Post not found", http.StatusNotFound)
-            return
-        }
+	userID, ok := r.Context().Value(UserID).(uint)
+	if !ok {
+		return HandlerResponse[models.Post]{
+			Error:  "Failed to get UserID",
+			Status: http.StatusBadRequest,
+		}
+	}
 
-        if err != nil {
-            http.Error(w, "Failed to retrieve post", http.StatusInternalServerError)
-            return
-        }
+	var post models.Post
+	err = json.NewDecoder(r.Body).Decode(&post)
 
-        w.Header().Set("Content-Type", "application/json")
-        json.NewEncoder(w).Encode(post)
+	if err != nil {
+		return HandlerResponse[models.Post]{
+			Error:  "Failed to decode request",
+			Status: http.StatusBadRequest,
+		}
+	}
+
+	rows, err := gorm.G[models.Post](db).Where("id = ? AND user_id = ?", id, userID).Select("Title", "Content").Updates(r.Context(), post)
+
+	if err != nil {
+		return HandlerResponse[models.Post]{
+			Error:  "Failed to update post",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	if rows == 0 {
+		return HandlerResponse[models.Post]{
+			Error:  "failed to find post",
+			Status: http.StatusNotFound,
+		}
+	}
+
+	return HandlerResponse[models.Post]{
+		Status: http.StatusOK,
 	}
 }
 
 func UpdatePostHandler(db *gorm.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-        idParam := chi.URLParam(r, "id")
-        id, err := strconv.Atoi(idParam)
+	return basehandler(db, UpdatePost)
+}
 
-		if err != nil {
-			http.Error(w, "Invalid post ID", http.StatusBadRequest)
-			return
+func DeletePost(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Post] {
+	idParam := chi.URLParam(r, "id")
+	id, err := strconv.Atoi(idParam)
+
+	if err != nil {
+		return HandlerResponse[models.Post]{
+			Error:  "Failed to convert post ID",
+			Status: http.StatusBadRequest,
 		}
+	}
 
-		var post models.Post
-        err = json.NewDecoder(r.Body).Decode(&post)
+	userID, ok := r.Context().Value(UserID).(uint)
+	if !ok {
+		return HandlerResponse[models.Post]{
+			Error:  "Failed to get UserID",
+			Status: http.StatusBadRequest,
+		}
+	}
+	post, err := gorm.G[models.Post](db).Where("id = ? AND user_id = ?", id, userID).First(r.Context())
 
-		if err != nil {
-            http.Error(w, "Invalid request body", http.StatusBadRequest)
-            return
-        }
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return HandlerResponse[models.Post]{
+			Error:  "Post not found",
+			Status: http.StatusNotFound,
+		}
+	}
 
-        rows, err := gorm.G[models.Post](db).Where("id = ?", id).Select("Title", "Content").Updates(r.Context(), post)
+	if err != nil {
+		return HandlerResponse[models.Post]{
+			Error:  "Failed to retrieve post",
+			Status: http.StatusInternalServerError,
+		}
+	}
 
-        if err != nil {
-            http.Error(w, "Failed to update post", http.StatusInternalServerError)
-            return
-        }
+	err = db.Delete(&post).Error
+	if err != nil {
+		return HandlerResponse[models.Post]{
+			Error:  "Failed to delete post",
+			Status: http.StatusInternalServerError,
+		}
+	}
 
-        if rows == 0 {
-            http.Error(w, "Post not found", http.StatusNotFound)
-            return
-        }
-
-		w.WriteHeader(http.StatusNoContent)
+	return HandlerResponse[models.Post]{
+		Status: http.StatusOK,
 	}
 }
 
 func DeletePostHandler(db *gorm.DB) http.HandlerFunc {
-    return func(w http.ResponseWriter, r *http.Request) {
-        idParam := chi.URLParam(r, "id")
-        id, err := strconv.Atoi(idParam)
-
-        if err != nil {
-            http.Error(w, "Invalid post ID", http.StatusBadRequest)
-            return
-        }
-
-        rows, err := gorm.G[models.Post](db).Where("id = ?", id).Delete(r.Context())
-
-        if err != nil {
-            http.Error(w, "Failed to delete post", http.StatusInternalServerError)
-            return
-        }
-
-        if rows == 0 {
-            http.Error(w, "Post not found", http.StatusNotFound)
-            return
-        }
-
-        w.WriteHeader(http.StatusNoContent)
-    }
+	return basehandler(db, DeletePost)
 }

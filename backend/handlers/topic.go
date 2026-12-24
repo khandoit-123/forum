@@ -2,136 +2,188 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
-    "strconv"
-    "errors"
+	"strconv"
 
 	"backend/generated"
 	"backend/models"
-
 	"github.com/go-chi/chi/v5"
 	"gorm.io/gorm"
 )
 
+func getTopics(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[[]models.Topic] {
+	topics, err := generated.Query[models.Topic](db).GetAll(r.Context())
+
+	if err != nil {
+		return HandlerResponse[[]models.Topic]{
+			Error:  "Failed to retrieve topics",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	return HandlerResponse[[]models.Topic]{
+		Data:   &topics,
+		Status: http.StatusOK,
+	}
+}
+
 func GetTopicsHandler(db *gorm.DB) http.HandlerFunc {
-    return func(w http.ResponseWriter, r *http.Request) {
-        topics, err := generated.Query[models.Topic](db).GetAll(r.Context())
+	return basehandler(db, getTopics)
+}
 
-        if err != nil {
-            http.Error(w, "Failed to retrieve topics", http.StatusInternalServerError)
-            return
-        }
+func CreateTopic(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Topic] {
+	var topic models.Topic
 
-        w.Header().Set("Content-Type", "application/json")
-        json.NewEncoder(w).Encode(topics)
-    }
+	err := json.NewDecoder(r.Body).Decode(&topic)
+
+	if err != nil {
+		return HandlerResponse[models.Topic]{
+			Error:  "Failed to decode",
+			Status: http.StatusBadRequest,
+		}
+	}
+
+	err = gorm.G[models.Topic](db).Create(r.Context(), &topic)
+
+	if err != nil {
+		return HandlerResponse[models.Topic]{
+			Error:  "Failed to create topic",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	return HandlerResponse[models.Topic]{
+		Status: http.StatusOK,
+	}
 }
 
 func CreateTopicHandler(db *gorm.DB) http.HandlerFunc {
-    return func(w http.ResponseWriter, r *http.Request) {
-        var topic models.Topic
+	return basehandler(db, CreateTopic)
+}
 
-        err := json.NewDecoder(r.Body).Decode(&topic)
+func GetTopic(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Topic] {
+	idParam := chi.URLParam(r, "id")
+	id, err := strconv.Atoi(idParam)
 
-        if err != nil {
-            http.Error(w, "Invalid request body", http.StatusBadRequest)
-            return
-        }
+	if err != nil {
+		return HandlerResponse[models.Topic]{
+			Error:  "Failed to convert topic ID",
+			Status: http.StatusBadRequest,
+		}
+	}
 
-        err = gorm.G[models.Topic](db).Create(r.Context(), &topic)
+	topic, err := gorm.G[models.Topic](db).Where("id = ?", id).First(r.Context())
 
-        if err != nil {
-            http.Error(w, "Failed to create topic", http.StatusInternalServerError)
-            return
-        }
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return HandlerResponse[models.Topic]{
+			Error:  "Failed to find record",
+			Status: http.StatusNotFound,
+		}
+	}
 
-        w.WriteHeader(http.StatusNoContent)
-    }
+	if err != nil {
+		return HandlerResponse[models.Topic]{
+			Error:  "Failed to retrieve topic",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	return HandlerResponse[models.Topic]{
+		Data:   &topic,
+		Status: http.StatusOK,
+	}
 }
 
 func GetTopicHandler(db *gorm.DB) http.HandlerFunc {
-    return func(w http.ResponseWriter, r *http.Request) {
-        idParam := chi.URLParam(r, "id")
-        id, err := strconv.Atoi(idParam)
+	return basehandler(db, GetTopic)
+}
 
-        if err != nil {
-            http.Error(w, "Invalid topic ID", http.StatusBadRequest)
-            return
-        }
+func UpdateTopic(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Topic] {
+	idParam := chi.URLParam(r, "id")
+	id, err := strconv.Atoi(idParam)
 
-        topic, err := gorm.G[models.Topic](db).Where("id = ?", id).First(r.Context())
+	if err != nil {
+		return HandlerResponse[models.Topic]{
+			Error:  "Failed to convert topic ID",
+			Status: http.StatusBadRequest,
+		}
+	}
 
-        if errors.Is(err, gorm.ErrRecordNotFound) {
-            http.Error(w, "Topic not found", http.StatusNotFound)
-            return
-        }
+	var topic models.Topic
+	err = json.NewDecoder(r.Body).Decode(&topic)
 
-        if err != nil {
-            http.Error(w, "Failed to retrieve topic", http.StatusInternalServerError)
-            return
-        }
+	if err != nil {
+		return HandlerResponse[models.Topic]{
+			Error:  "Failed to decode",
+			Status: http.StatusBadRequest,
+		}
+	}
 
-        w.Header().Set("Content-Type", "application/json")
-        json.NewEncoder(w).Encode(topic)
-    }
+	rows, err := gorm.G[models.Topic](db).Where("id = ?", id).Update(r.Context(), "topic", topic.Topic)
+
+	if err != nil {
+		return HandlerResponse[models.Topic]{
+			Error:  "Failed to update topic",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	if rows == 0 {
+		return HandlerResponse[models.Topic]{
+			Error:  "Failed to find row",
+			Status: http.StatusNotFound,
+		}
+	}
+
+	return HandlerResponse[models.Topic]{
+		Status: http.StatusOK,
+	}
 }
 
 func UpdateTopicHandler(db *gorm.DB) http.HandlerFunc {
-    return func(w http.ResponseWriter, r *http.Request) {
-        idParam := chi.URLParam(r, "id")
-        id, err := strconv.Atoi(idParam)
+	return basehandler(db, UpdateTopic)
+}
 
-        if err != nil {
-            http.Error(w, "Invalid topic ID", http.StatusBadRequest)
-            return
-        }
+func DeleteTopic(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Topic] {
+	idParam := chi.URLParam(r, "id")
+	id, err := strconv.Atoi(idParam)
 
-        var topic models.Topic
-        err = json.NewDecoder(r.Body).Decode(&topic)
+	if err != nil {
+		return HandlerResponse[models.Topic]{
+			Error:  "Failed to convert topic ID",
+			Status: http.StatusBadRequest,
+		}
+	}
 
-        if err != nil {
-            http.Error(w, "Invalid request body", http.StatusBadRequest)
-            return
-        }
+	topic, err := gorm.G[models.Topic](db).Where("id = ?", id).First(r.Context())
 
-        rows, err := gorm.G[models.Topic](db).Where("id = ?", id).Update(r.Context(), "topic", topic.Topic)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return HandlerResponse[models.Topic]{
+			Error:  "Failed to find topic",
+			Status: http.StatusNotFound,
+		}
+	}
 
-        if err != nil {
-            http.Error(w, "Failed to update topic", http.StatusInternalServerError)
-            return
-        }
+	if err != nil {
+		return HandlerResponse[models.Topic]{
+			Error:  "Failed to retrieve topic",
+			Status: http.StatusInternalServerError,
+		}
+	}
 
-        if rows == 0 {
-            http.Error(w, "Topic not found", http.StatusNotFound)
-            return
-        }
+	if err := db.Delete(&topic).Error; err != nil {
+		return HandlerResponse[models.Topic]{
+			Error:  "Failed to delete topic",
+			Status: http.StatusInternalServerError,
+		}
+	}
 
-        w.WriteHeader(http.StatusNoContent)
-    }
+	return HandlerResponse[models.Topic]{
+		Status: http.StatusOK,
+	}
 }
 
 func DeleteTopicHandler(db *gorm.DB) http.HandlerFunc {
-    return func(w http.ResponseWriter, r *http.Request) {
-        idParam := chi.URLParam(r, "id")
-        id, err := strconv.Atoi(idParam)
-
-        if err != nil {
-            http.Error(w, "Invalid topic ID", http.StatusBadRequest)
-            return
-        }
-
-        rows, err := gorm.G[models.Topic](db).Where("id = ?", id).Delete(r.Context())
-
-        if err != nil {
-            http.Error(w, "Failed to delete topic", http.StatusInternalServerError)
-            return
-        }
-
-        if rows == 0 {
-            http.Error(w, "Topic not found", http.StatusNotFound)
-            return
-        }
-
-        w.WriteHeader(http.StatusNoContent)
-    }
+	return basehandler(db, DeleteTopic)
 }

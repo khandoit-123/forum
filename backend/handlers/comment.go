@@ -2,109 +2,229 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
-    "strconv"
+	"strconv"
 
-	"backend/generated"
 	"backend/models"
 
 	"github.com/go-chi/chi/v5"
 	"gorm.io/gorm"
 )
 
+func GetComments(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[[]models.Comment] {
+	idParam := chi.URLParam(r, "id")
+	id, err := strconv.Atoi(idParam)
+
+	if err != nil {
+		return HandlerResponse[[]models.Comment]{
+			Error:  "Failed to convert post ID",
+			Status: http.StatusBadRequest,
+		}
+	}
+
+	_, err = gorm.G[models.Post](db).Where("id = ?", id).First(r.Context())
+
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return HandlerResponse[[]models.Comment]{
+			Error:  "Failed to find post",
+			Status: http.StatusNotFound,
+		}
+	}
+
+	if err != nil {
+		return HandlerResponse[[]models.Comment]{
+			Error:  "Failed to retrieve post",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	comments, err := gorm.G[models.Comment](db).Where("post_id = ?", id).Find(r.Context())
+
+	if err != nil {
+		return HandlerResponse[[]models.Comment]{
+			Error:  "Failed to retrieve comments",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	return HandlerResponse[[]models.Comment]{
+		Data:   &comments,
+		Status: http.StatusOK,
+	}
+}
+
 func GetCommentsHandler(db *gorm.DB) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		comments, err := generated.Query[models.Comment](db).GetAll(r.Context())
+	return basehandler(db, GetComments)
+}
 
-        if err != nil {
-            http.Error(w, "Failed to retrieve comments", http.StatusInternalServerError)
-            return
-        }
+func CreateComment(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Comment] {
+	idParam := chi.URLParam(r, "id")
+	id, err := strconv.Atoi(idParam)
 
-		w.Header().Set("Content-Type", "application/json")
-        json.NewEncoder(w).Encode(comments)
+	if err != nil {
+		return HandlerResponse[models.Comment]{
+			Error:  "Failed to convert ID",
+			Status: http.StatusBadRequest,
+		}
+	}
+
+	var comment models.Comment
+	err = json.NewDecoder(r.Body).Decode(&comment)
+	comment.PostID = uint(id)
+
+	if err != nil {
+		return HandlerResponse[models.Comment]{
+			Error:  "Failed to decode body",
+			Status: http.StatusBadRequest,
+		}
+	}
+
+	userID, ok := r.Context().Value(UserID).(uint)
+	if !ok {
+		return HandlerResponse[models.Comment]{
+			Error:  "Failed to get UserID",
+			Status: http.StatusBadRequest,
+		}
+	}
+	comment.UserID = userID
+
+	_, err = gorm.G[models.Post](db).Where("id = ?", id).First(r.Context())
+
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return HandlerResponse[models.Comment]{
+			Error:  "Failed to find post",
+			Status: http.StatusNotFound,
+		}
+	}
+
+	if err != nil {
+		return HandlerResponse[models.Comment]{
+			Error:  "Failed to retrieve post",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	err = gorm.G[models.Comment](db).Create(r.Context(), &comment)
+
+	if err != nil {
+		return HandlerResponse[models.Comment]{
+			Error:  "Failed to create comment",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	return HandlerResponse[models.Comment]{
+		Status: http.StatusOK,
 	}
 }
 
 func CreateCommentHandler(db *gorm.DB) http.HandlerFunc {
-    return func(w http.ResponseWriter, r *http.Request) {
-        var comment models.Comment
+	return basehandler(db, CreateComment)
+}
 
-        err := json.NewDecoder(r.Body).Decode(&comment)
+func UpdateComment(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Comment] {
+	idParam := chi.URLParam(r, "id")
+	id, err := strconv.Atoi(idParam)
 
-        if err != nil {
-            http.Error(w, "Invalid request body", http.StatusBadRequest)
-            return
-        }
+	if err != nil {
+		return HandlerResponse[models.Comment]{
+			Error:  "Failed to convert ID",
+			Status: http.StatusBadRequest,
+		}
+	}
 
-        err = gorm.G[models.Comment](db).Create(r.Context(), &comment)
+	var comment models.Comment
 
-        if err != nil {
-            http.Error(w, "Failed to create comment", http.StatusInternalServerError)
-            return
-        }
+	err = json.NewDecoder(r.Body).Decode(&comment)
+	if err != nil {
+		return HandlerResponse[models.Comment]{
+			Error:  "Failed to decode body",
+			Status: http.StatusBadRequest,
+		}
+	}
 
-        w.WriteHeader(http.StatusNoContent)
-    }
+	userID, ok := r.Context().Value(UserID).(uint)
+	if !ok {
+		return HandlerResponse[models.Comment]{
+			Error:  "Failed to retrieve user ID",
+			Status: http.StatusUnauthorized,
+		}
+	}
+
+	rows, err := gorm.G[models.Comment](db).Where("id = ? AND user_id = ?", id, userID).Select("Content").Updates(r.Context(), comment)
+
+	if err != nil {
+		return HandlerResponse[models.Comment]{
+			Error:  "Failed to update comment",
+			Status: http.StatusInternalServerError,
+		}
+	}
+
+	if rows == 0 {
+		return HandlerResponse[models.Comment]{
+			Error:  "Comment not found",
+			Status: http.StatusNotFound,
+		}
+	}
+
+	return HandlerResponse[models.Comment]{
+		Status: http.StatusOK,
+	}
 }
 
 func UpdateCommentHandler(db *gorm.DB) http.HandlerFunc {
-    return func(w http.ResponseWriter, r *http.Request) {
-        idParam := chi.URLParam(r, "id")
-        id, err := strconv.Atoi(idParam)
+	return basehandler(db, UpdateComment)
+}
 
-        if err != nil {
-            http.Error(w, "Invalid comment ID", http.StatusBadRequest)
-            return
-        }
+func DeleteComment(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Comment] {
+	idParam := chi.URLParam(r, "id")
+	id, err := strconv.Atoi(idParam)
 
-        var comment models.Comment
+	if err != nil {
+		return HandlerResponse[models.Comment]{
+			Error:  "Failed to convert ID",
+			Status: http.StatusBadRequest,
+		}
+	}
 
-        err = json.NewDecoder(r.Body).Decode(&comment)
+	userID, ok := r.Context().Value(UserID).(uint)
+	if !ok {
+		return HandlerResponse[models.Comment]{
+			Error:  "Failed to get UserID",
+			Status: http.StatusBadRequest,
+		}
+	}
 
-        if err != nil {
-            http.Error(w, "Invalid request body", http.StatusBadRequest)
-            return
-        }
+	comment, err := gorm.G[models.Comment](db).Where("id = ? AND user_id = ?", id, userID).First(r.Context())
 
-        rows, err := gorm.G[models.Comment](db).Where("id = ?", id).Select("Content").Updates(r.Context(), comment)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return HandlerResponse[models.Comment]{
+			Error:  "Comment not found",
+			Status: http.StatusNotFound,
+		}
+	}
 
-        if err != nil {
-            http.Error(w, "Failed to update comment", http.StatusInternalServerError)
-            return
-        }
+	if err != nil {
+		return HandlerResponse[models.Comment]{
+			Error:  "Failed to retrieve comment",
+			Status: http.StatusInternalServerError,
+		}
+	}
 
-        if rows == 0 {
-            http.Error(w, "Comment not found", http.StatusNotFound)
-            return
-        }
+	err = db.Delete(&comment).Error
+	if err != nil {
+		return HandlerResponse[models.Comment]{
+			Error:  "Failed to delete comment",
+			Status: http.StatusInternalServerError,
+		}
+	}
 
-        w.WriteHeader(http.StatusNoContent)
-    }
+	return HandlerResponse[models.Comment]{
+		Status: http.StatusOK,
+	}
 }
 
 func DeleteCommentHandler(db *gorm.DB) http.HandlerFunc {
-    return func(w http.ResponseWriter, r *http.Request) {
-        idParam := chi.URLParam(r, "id")
-        id, err := strconv.Atoi(idParam)
-
-        if err != nil {
-            http.Error(w, "Invalid comment ID", http.StatusBadRequest)
-            return
-        }
-
-        rows, err := gorm.G[models.Comment](db).Where("id = ?", id).Delete(r.Context())
-
-        if err != nil {
-            http.Error(w, "Failed to delete comment", http.StatusInternalServerError)
-            return
-        }
-
-        if rows == 0 {
-            http.Error(w, "Comment not found", http.StatusNotFound)
-            return
-        }
-
-        w.WriteHeader(http.StatusNoContent)
-    }
+	return basehandler(db, DeleteComment)
 }
