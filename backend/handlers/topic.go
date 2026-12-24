@@ -4,11 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 
 	"backend/generated"
 	"backend/models"
-	"github.com/go-chi/chi/v5"
 	"gorm.io/gorm"
 )
 
@@ -63,8 +61,7 @@ func CreateTopicHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func GetTopic(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Topic] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 
 	if err != nil {
 		return HandlerResponse[models.Topic]{
@@ -100,8 +97,7 @@ func GetTopicHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func UpdateTopic(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Topic] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 
 	if err != nil {
 		return HandlerResponse[models.Topic]{
@@ -146,8 +142,7 @@ func UpdateTopicHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func DeleteTopic(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Topic] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 
 	if err != nil {
 		return HandlerResponse[models.Topic]{

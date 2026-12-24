@@ -4,17 +4,15 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
+
 
 	"backend/models"
 
-	"github.com/go-chi/chi/v5"
 	"gorm.io/gorm"
 )
 
 func GetCommentReactions(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[[]models.CommentReaction] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 	if err != nil {
 		return HandlerResponse[[]models.CommentReaction]{
 			Error:  "Failed to convert comment ID",
@@ -57,8 +55,7 @@ func GetCommentReactionsHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func CreateCommentReaction(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.CommentReaction] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 	if err != nil {
 		return HandlerResponse[models.CommentReaction]{
 			Error:  "Failed to convert commentID",
@@ -126,11 +123,10 @@ func CreateCommentReactionHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func UpdateCommentReaction(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.CommentReaction] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 	if err != nil {
 		return HandlerResponse[models.CommentReaction]{
-			Error:  "Fao;ed tp convert ID",
+			Error:  "Failed tp convert ID",
 			Status: http.StatusBadRequest,
 		}
 	}
@@ -187,8 +183,7 @@ func UpdateCommentReactionHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func DeleteCommentReaction(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.CommentReaction] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 	if err != nil {
 		return HandlerResponse[models.CommentReaction]{
 			Error:  "Failed to convert ID",

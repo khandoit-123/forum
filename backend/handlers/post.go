@@ -4,16 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 
 	"backend/models"
-	"github.com/go-chi/chi/v5"
 	"gorm.io/gorm"
 )
 
 func GetPosts(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[[]models.Post] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 
 	if err != nil {
 		return HandlerResponse[[]models.Post]{
@@ -58,8 +55,7 @@ func GetPostsHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func CreatePost(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Post] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 
 	if err != nil {
 		return HandlerResponse[models.Post]{
@@ -125,8 +121,7 @@ func CreatePostHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func GetPost(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Post] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 
 	if err != nil {
 		return HandlerResponse[models.Post]{
@@ -162,8 +157,7 @@ func GetPostHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func UpdatePost(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Post] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 
 	if err != nil {
 		return HandlerResponse[models.Post]{
@@ -216,8 +210,7 @@ func UpdatePostHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func DeletePost(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Post] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 
 	if err != nil {
 		return HandlerResponse[models.Post]{

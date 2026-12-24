@@ -4,17 +4,14 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 
 	"backend/models"
 
-	"github.com/go-chi/chi/v5"
 	"gorm.io/gorm"
 )
 
 func GetPostReactions(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[[]models.PostReaction] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 
 	if err != nil {
 		return HandlerResponse[[]models.PostReaction]{
@@ -59,8 +56,7 @@ func GetPostReactionsHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func CreatePostReaction(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.PostReaction] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 
 	if err != nil {
 		return HandlerResponse[models.PostReaction]{
@@ -130,8 +126,7 @@ func CreatePostReactionHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func UpdatePostReaction(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.PostReaction] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 
 	if err != nil {
 		return HandlerResponse[models.PostReaction]{
@@ -192,8 +187,7 @@ func UpdatePostReactionHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func DeletePostReaction(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.PostReaction] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 
 	if err != nil {
 		return HandlerResponse[models.PostReaction]{

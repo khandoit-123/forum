@@ -4,17 +4,14 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 
 	"backend/models"
 
-	"github.com/go-chi/chi/v5"
 	"gorm.io/gorm"
 )
 
 func GetComments(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[[]models.Comment] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 
 	if err != nil {
 		return HandlerResponse[[]models.Comment]{
@@ -59,8 +56,7 @@ func GetCommentsHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func CreateComment(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Comment] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 
 	if err != nil {
 		return HandlerResponse[models.Comment]{
@@ -124,8 +120,7 @@ func CreateCommentHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func UpdateComment(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Comment] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 
 	if err != nil {
 		return HandlerResponse[models.Comment]{
@@ -178,8 +173,7 @@ func UpdateCommentHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func DeleteComment(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.Comment] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 
 	if err != nil {
 		return HandlerResponse[models.Comment]{

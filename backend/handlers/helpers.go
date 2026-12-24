@@ -4,6 +4,9 @@ import (
 	"encoding/json"
 	"gorm.io/gorm"
 	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"strconv"
 )
 
 type contextKey string
@@ -41,3 +44,14 @@ func basehandler[T any](db *gorm.DB, handler HandlerFunc[T]) http.HandlerFunc {
 }
 
 // ----------
+
+func getID(r *http.Request) (int, error) {
+    idParam := chi.URLParam(r, "id")
+    id, err := strconv.Atoi(idParam)
+
+    if err != nil {
+        return 0, err
+    }
+
+    return id, nil
+}

@@ -5,12 +5,10 @@ import (
 	"errors"
 	"golang.org/x/crypto/bcrypt"
 	"net/http"
-	"strconv"
 	"time"
 
 	"backend/models"
 
-	"github.com/go-chi/chi/v5"
 	"gorm.io/gorm"
 )
 
@@ -62,7 +60,7 @@ func GetUsersHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func GetUser(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[UserResponse] {
-	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	id, err := getID(r)
 	if err != nil {
 		return HandlerResponse[UserResponse]{
 			Error:  "Invalid user ID",
@@ -139,7 +137,7 @@ func CreateUserHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func UpdateUser(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.User] {
-	id, err := strconv.Atoi(chi.URLParam(r, "id"))
+	id, err := getID(r)
 	if err != nil {
 		return HandlerResponse[models.User]{
 			Error:  "Invalid user ID",
@@ -183,8 +181,7 @@ func UpdateUserHandler(db *gorm.DB) http.HandlerFunc {
 }
 
 func DeleteUser(db *gorm.DB, w http.ResponseWriter, r *http.Request) HandlerResponse[models.User] {
-	idParam := chi.URLParam(r, "id")
-	id, err := strconv.Atoi(idParam)
+	id, err := getID(r)
 
 	if err != nil {
 		return HandlerResponse[models.User]{
